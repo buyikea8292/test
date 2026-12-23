@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>카메라 권한 설정형 바코드 기록기</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 820px; margin: 20px auto; padding: 0 14px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    select, input, button { padding: 10px 12px; font-size: 15px; border-radius: 8px; border: 1px solid #ccc; }
+    button { cursor: pointer; background: #f7f7f7; }
+    button.primary { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+    input[type="text"] { flex: 1; min-width: 190px; }
+    .panel { border: 1px solid #e2e2e2; border-radius: 10px; padding: 12px; margin: 12px 0; background: #fafafa; }
+    #reader { width: 100%; max-width: 480px; margin: 10px auto; border-radius: 12px; overflow: hidden; display: none; background: #000; }
+    .status { font-size: 13px; color: #333; margin-top: 8px; white-space: pre-line; }
+    .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 14px 0; }
+    .card { border: 1px solid #e0e0e0; border-radius: 10px; padding: 14px; }
+    .card .num { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border-bottom: 1px solid #eee; padding: 8px; text-align: left; font-size: 14px; }
+  </style>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+  <h2>영어 원서 바코드 기록기 (카메라 권한 제어)</h2>
+
+  <div class="panel">
+    <div class="row">
+      <button type="button" id="requestPermBtn">1. 카메라 권한 요청/확인</button>
+      <select id="cameraSelect" aria-label="카메라 선택">
+        <option value="">카메라 목록 불러오기 전</option>
+      </select>
+      <button type="button" class="primary" id="startCamBtn">2. 실시간 스캔 시작</button>
+      <button type="button" id="stopCamBtn" disabled>중지</button>
+    </div>
+    <div class="row">
+      <label class="row" style="margin:0; align-items:center;">
+        <button type="button" id="photoScanBtn">대안: 사진 찍어 바코드 읽기</button>
+        <input id="photoInput" type="file" accept="image/*" capture="environment" style="display:none;" />
+      </label>
+      <button type="button" id="exportBtn">CSV 내보내기</button>
+    </div>
+    <div id="reader"></div>
+    <div class="status" id="statusText">상태 확인 중...</div>
+  </div>
+
+  <form id="logForm" class="row">
+    <input id="isbnInput" type="text" inputmode="numeric" placeholder="ISBN 바코드 (예: 9780060256654)" required />
+    <input id="dateInput" type="date" required />
+    <button type="submit">등록</button>
+  </form>
+
+  <div class="cards">
+    <div class="card"><strong>오늘 읽은 권수</strong><div class="num" id="todayCount">0권</div></div>
+    <div class="card"><strong>이번 달 읽은 권수</strong><div class="num" id="monthCount">0권</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>날짜</th><th>ISBN</th><th>제목</th><th>삭제</th></tr>
+    </thead>
+    <tbody id="logBody"></tbody>
+  </table>
+
+  <script>
+    const STORAGE_KEY = "jamsune_barcode_logs_v1";
+    const dateInput = document.getElementById("dateInput");
+    const isbnInput = document.getElementById("isbnInput");
+    const logBody = document.getElementById("logBody");
+    const statusText = document.getElementById("statusText");
+    const cameraSelect = document.getElementById("cameraSelect");
+    const readerEl = document.getElementById("reader");
+    const photoInput = document.getElementById("photoInput");
+
+    const requestPermBtn = document.getElementById("requestPermBtn");
+    const startCamBtn = document.getElementById("startCamBtn");
+    const stopCamBtn = document.getElementById("stopCamBtn");
+    const photoScanBtn = document.getElementById("photoScanBtn");
+
+    dateInput.value = new Date().toISOString().slice(0, 10);
